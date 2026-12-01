@@ -309,8 +309,11 @@ sudo docker ps -a
   ```
 
 - **Logs e privilégios:** rotação de logs, `live-restore` e
-  `no-new-privileges`. Se já existir um `/etc/docker/daemon.json`, junte as
-  chaves à mão.
+  `no-new-privileges`. Se já existir um `/etc/docker/daemon.json`
+  (`sudo cat /etc/docker/daemon.json`), não o substitua: junte as chaves à mão,
+  mantendo a rotação de logs que ele já tiver. Uma linha `"dns"` apontando para
+  um serviço que não existe mais (um Pi-hole desinstalado, por exemplo) deve
+  sair: sem ela, os containers usam o mesmo DNS do Pi.
 
   ```bash
   sudo install -m 644 /opt/securo/deploy/raspberry-pi/host/daemon.json /etc/docker/daemon.json
