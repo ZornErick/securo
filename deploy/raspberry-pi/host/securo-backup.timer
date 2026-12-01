@@ -1,0 +1,13 @@
+# /etc/systemd/system/securo-backup.timer
+# Todo dia entre 03:30 e 03:50 no fuso do Pi (timedatectl): RandomizedDelaySec
+# sorteia o minuto. Persistent roda o backup perdido se o Pi estava desligado.
+[Unit]
+Description=Backup diário do Securo
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

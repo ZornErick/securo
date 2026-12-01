@@ -1,0 +1,131 @@
+# Override do Raspberry Pi para docker-compose.prod.yml.
+#
+# Não é usado sozinho: o .env da raiz do repositório define
+#   COMPOSE_FILE=docker-compose.prod.yml:deploy/raspberry-pi/docker-compose.pi.yml
+# e então `docker compose ...`, rodado na raiz, junta os dois arquivos. Caminhos
+# relativos continuam relativos à raiz (o diretório do primeiro arquivo).
+#
+# O que este arquivo muda em relação ao compose de produção:
+#   - o banco fica no Neon (Postgres gerenciado, em São Paulo), não num
+#     container no Pi: o Postgres é quem mais grava, e o Pi roda no microSD;
+#   - o Redis não grava em disco (o que ele guarda é descartável);
+#   - imagens com tag fixa (SECURO_TAG), do GHCR oficial ou do seu fork;
+#   - cloudflared na mesma rede, sem nenhuma porta publicada no host;
+#   - sub-rede fixa para a rede do compose, para TRUSTED_PROXY_NETWORKS
+#     confiar só nela (ADR 0024);
+#   - um serviço `pgtools`, só de ferramentas, que os scripts de backup usam.
+#
+# `!override` (substituir em vez de juntar) exige Docker Compose 2.24.4 ou mais
+# novo. As portas do frontend e do backend continuam vindo do compose de
+# produção e ficam só em 127.0.0.1 por causa de FRONTEND_PORT e
+# BACKEND_BIND_ADDRESS no .env. Porta publicada pelo Docker passa por fora do
+# UFW, então nunca use 0.0.0.0 aqui.
+
+# A mesma imagem do backend serve a API, o migrate, o worker, o beat e os
+# serviços opcionais. Sem SECURO_TAG o compose se recusa a rodar: nada de
+# `latest` em produção.
+x-securo-backend-image: &securo-backend-image "${SECURO_BACKEND_IMAGE:-ghcr.io/securo-finance/securo-backend}:${SECURO_TAG:?defina SECURO_TAG no .env}"
+
+# O endereço do banco no Neon. O compose junta `environment` chave a chave, então
+# só DATABASE_URL muda; as outras variáveis do compose de produção continuam.
+x-securo-database: &securo-database
+  DATABASE_URL: "${SECURO_DATABASE_URL:?defina SECURO_DATABASE_URL no .env}"
+
+services:
+  # O Postgres local não sobe: fica num perfil que nunca é ligado, e o compose
+  # de produção continua intacto. Para o banco voltar um dia para o Pi (não
+  # testado): tire este bloco e os `depends_on: !override` (os serviços voltam a
+  # esperar pelo `db`), defina POSTGRES_PASSWORD no .env e aponte
+  # SECURO_DATABASE_URL para postgresql+asyncpg://postgres:SENHA@db:5432/securo.
+  # Os scripts de backup não mudam: o `pgtools` alcança o `db` pela mesma rede.
+  db:
+    profiles: [local-db]
+
+  # Fila do Celery, limites de tentativas e caches curtos: tudo descartável.
+  # Sem snapshots (--save "") e sem log de escrita (--appendonly no), o Redis
+  # não grava nada no cartão; ao reiniciar, começa vazio, e o app refaz o que
+  # precisar.
+  redis:
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  # Sem o container `db`, cada serviço do app passa a esperar só pelo Redis e
+  # pelo migrate. `!override` troca a lista inteira; juntar manteria o `db`.
+  migrate:
+    image: *securo-backend-image
+    environment: *securo-database
+    depends_on: !override
+      redis: { condition: service_healthy }
+  backend:
+    image: *securo-backend-image
+    environment: *securo-database
+    depends_on: !override
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+  celery-worker:
+    image: *securo-backend-image
+    environment: *securo-database
+    depends_on: !override
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+  celery-beat:
+    image: *securo-backend-image
+    environment: *securo-database
+    depends_on: !override
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+  # Só sobem com os perfis `agents` e `plugins`, que ficam desligados. A tag e o
+  # banco são fixados aqui também, para que, se um dia forem ligados, não puxem
+  # `latest` nem procurem o `db` local.
+  mcp-server:
+    image: *securo-backend-image
+    environment: *securo-database
+    depends_on: !override
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+  plugins-runner:
+    image: *securo-backend-image
+  plugins-egress:
+    image: *securo-backend-image
+
+  frontend:
+    image: "${SECURO_FRONTEND_IMAGE:-ghcr.io/securo-finance/securo-frontend}:${SECURO_TAG:?defina SECURO_TAG no .env}"
+
+  # Cloudflare Tunnel. Só faz conexões de saída para a Cloudflare, por isso
+  # não precisa de porta no host nem no roteador. No painel da Cloudflare, o
+  # hostname público aponta para http://frontend:8080 (o nginx do frontend),
+  # que repassa /api ao backend.
+  cloudflared:
+    image: "docker.io/cloudflare/cloudflared:${CLOUDFLARED_VERSION:?defina CLOUDFLARED_VERSION no .env}"
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARED_TUNNEL_TOKEN:?defina CLOUDFLARED_TUNNEL_TOKEN no .env}"
+    depends_on:
+      frontend: { condition: service_started }
+    networks: [default]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # Ferramentas do Postgres (pg_dump, pg_restore, psql) para os scripts de
+  # backup, restauração e atualização. Nunca fica rodando: cada uso é um
+  # `docker compose run --rm pgtools ...` que some ao terminar. A versão tem de
+  # ser a mesma do Postgres do Neon (17), senão o pg_dump se recusa a copiar.
+  pgtools:
+    image: "${PI_PG_CLIENT_IMAGE:-docker.io/library/postgres:17-alpine}"
+    profiles: [tools]
+    networks: [default]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+networks:
+  default:
+    # Sub-rede fixa: é ela que TRUSTED_PROXY_NETWORKS lista no .env. Assim só
+    # endereços desta rede (o cloudflared, o nginx e o gateway dela, por onde
+    # chega a porta 127.0.0.1:3000) contam como proxies, e não a sua rede local
+    # nem as outras faixas privadas.
+    ipam:
+      config:
+        - subnet: "${SECURO_NETWORK_SUBNET:-172.30.10.0/24}"

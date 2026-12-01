@@ -1,0 +1,16 @@
+# /etc/systemd/system/securo-backup.service
+# Ajuste o caminho se o repositório não estiver em /opt/securo.
+[Unit]
+Description=Backup do Securo (banco, anexos e .env) cifrado e enviado ao R2
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# O systemd não define HOME para serviços do sistema; sem ele o rclone não acha
+# /root/.config/rclone/rclone.conf e o envio ao R2 falha.
+Environment=HOME=/root
+ExecStart=/opt/securo/deploy/raspberry-pi/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle
