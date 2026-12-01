@@ -535,6 +535,12 @@ sudo rclone ls r2-securo:securo-backups      # sem erro = credenciais certas
 
 ### 6.4 Timer diário (depois da primeira subida)
 
+**Pule esta seção por enquanto e volte a ela no fim da 7.6.** O backup precisa
+do `.env` preenchido, do banco no Neon e do app no ar. Rodado antes, ele fica
+um tempo tentando falar com o banco ou baixando imagens e depois falha. Se você
+já rodou e ele está demorando: `sudo systemctl stop securo-backup.service` e
+`sudo systemctl disable --now securo-backup.timer`.
+
 ```bash
 sudo install -m 644 /opt/securo/deploy/raspberry-pi/host/securo-backup.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
