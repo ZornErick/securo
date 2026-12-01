@@ -205,7 +205,9 @@ ssh -o PasswordAuthentication=no pi 'echo chave ok'    # tem de funcionar só co
   senhas.
 - Uma chave criada no WSL não serve ao PowerShell do Windows, e vice-versa.
 
-Só depois de ver `chave ok`, no Pi:
+Só depois de ver `chave ok`, no Pi. **Copie os comandos exatamente como
+estão:** `SEU_USUARIO` é o texto que existe no arquivo, e o `$USER` o próprio
+shell troca pelo seu usuário. Não substitua nenhum dos dois.
 
 ```bash
 cd /opt/securo
@@ -215,8 +217,17 @@ sudo sshd -t && sudo systemctl reload ssh
 sudo sshd -T | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|allowusers) '
 ```
 
-Teste numa **segunda** sessão antes de fechar a primeira. No roteador, reserve
-um IP fixo para o Pi (reserva de DHCP).
+A última linha tem de mostrar `allowusers` seguido do **seu** usuário. Se
+mostrar `allowusers SEU_USUARIO`, ninguém consegue abrir sessão nova: **não
+feche a sessão atual** e corrija nela mesma:
+
+```bash
+sudo sed -i "s/^AllowUsers SEU_USUARIO$/AllowUsers $USER/" /etc/ssh/sshd_config.d/10-securo-hardening.conf
+sudo sshd -t && sudo systemctl reload ssh
+```
+
+Teste numa **segunda** sessão (`ssh pi 'echo chave ok'`) antes de fechar a
+primeira. No roteador, reserve um IP fixo para o Pi (reserva de DHCP).
 
 ### 1.6 sudo pedindo senha (recomendado)
 
