@@ -495,11 +495,22 @@ arquivo a partir do gerenciador de senhas e apague-o de novo ao terminar.
 
 1. Cloudflare → R2: ative (pode pedir um meio de pagamento; o uso fica na
    franquia grátis) e crie o bucket `securo-backups`.
-2. Bucket → Settings → Object lifecycle rules: apagar objetos com prefixo
-   `raspberry-pi/` depois de 90 dias.
-3. R2 → Manage API tokens → Create: permissão **Object Read & Write**, só neste
-   bucket. Anote o Access Key ID, o Secret e o endpoint
-   `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
+2. Bucket → Settings → Object lifecycle rules → nova regra:
+   - prefixo `raspberry-pi/` (com a barra);
+   - **Delete uploaded objects after** 90 dias;
+   - **Abort incomplete multipart uploads after** 7 dias;
+   - **Transition to Infrequent Access** desmarcado: essa classe cobra leitura
+     e fica fora da franquia grátis.
+3. Token: Storage & databases → R2 → Overview → **API Tokens** (ou
+   "{} API" → **Manage API tokens**) → **Create Account API token**:
+   - permissão **Object Read & Write**;
+   - **Apply to specific buckets only** → `securo-backups`;
+   - TTL **Forever**, sem filtro de IP (o IP de casa muda).
+
+   A tela final mostra o **Access Key ID**, o **Secret Access Key** (só
+   aparece uma vez) e o endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
+   Guarde os três no gerenciador de senhas; eles vão para o `rclone.conf` (6.3),
+   não para o `.env`.
 4. Opcional: uma trava do bucket (bucket lock) impede que alguém com acesso ao
    Pi apague os backups antes do prazo.
 
@@ -514,6 +525,7 @@ provider = Cloudflare
 access_key_id = COLE_AQUI
 secret_access_key = COLE_AQUI
 endpoint = https://ACCOUNT_ID.r2.cloudflarestorage.com
+region = auto
 acl = private
 no_check_bucket = true
 EOF
