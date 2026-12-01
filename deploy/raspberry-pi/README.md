@@ -172,9 +172,40 @@ outro lugar, ajuste os dois.
 
 ### 1.5 SSH só com chave
 
-No **PC**: `ssh-keygen -t ed25519` (com uma senha na chave) e
-`ssh-copy-id USUARIO@IP_DO_PI`. Confirme que entra sem digitar a senha do
-usuário do Pi. Então, no Pi:
+No **PC**, crie uma chave só para o Pi (se `ssh-copy-id` disser "No identities
+found", é porque ainda não existe nenhuma). Este guia a chama de `pi`:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/pi -C "pc -> pi"    # defina uma senha para a chave
+ssh-copy-id -i ~/.ssh/pi.pub USUARIO@IP_DO_PI         # pede a senha do usuário do Pi uma última vez
+```
+
+O SSH só oferece sozinho chaves de nome padrão (`id_ed25519`, `id_rsa`...).
+Para ele usar a `pi`, crie uma entrada em `~/.ssh/config`, que também encurta o
+comando para `ssh pi`:
+
+```bash
+cat >> ~/.ssh/config <<'EOF'
+Host pi
+  HostName IP_DO_PI
+  User USUARIO
+  IdentityFile ~/.ssh/pi
+  IdentitiesOnly yes
+EOF
+chmod 600 ~/.ssh/config
+ssh -o PasswordAuthentication=no pi 'echo chave ok'    # tem de funcionar só com a chave
+```
+
+- A senha da chave protege o arquivo se alguém copiá-lo do PC. Para não
+  digitá-la a cada conexão: `eval "$(ssh-agent -s)" && ssh-add ~/.ssh/pi`, uma
+  vez por sessão do terminal.
+- A `pi.pub` é pública e pode ficar onde está (dá para recriá-la com
+  `ssh-keygen -y -f ~/.ssh/pi`). A `pi`, privada, não pode se perder: sem senha
+  no SSH, ela é o único jeito de entrar. Guarde uma cópia no gerenciador de
+  senhas.
+- Uma chave criada no WSL não serve ao PowerShell do Windows, e vice-versa.
+
+Só depois de ver `chave ok`, no Pi:
 
 ```bash
 cd /opt/securo
@@ -649,12 +680,12 @@ PC, depois de recriar `securo-backup-key.txt` a partir do gerenciador de
 senhas:
 
 ```bash
-scp securo-backup-key.txt USUARIO@IP_DO_PI:/dev/shm/k.txt && rm securo-backup-key.txt
+scp securo-backup-key.txt pi:/dev/shm/k.txt && rm securo-backup-key.txt
 ```
 
 Os backups locais ficam em `/var/backups/securo` por 7 dias. Para um mais
 antigo, ou num Pi novo, baixe-o pelo painel do R2 e copie para o Pi:
-`scp securo-XXXX.tar.age USUARIO@IP_DO_PI:/tmp/`.
+`scp securo-XXXX.tar.age pi:/tmp/`.
 
 ### 8.2 Voltar atrás dias depois de uma atualização
 
@@ -776,4 +807,4 @@ EXPLICACAO.md). As variáveis novas (token do bot) precisam ser repassadas no
 | Container cai com `Unsupported system page size` | Algum programa não aceita páginas de 16K. Troque para o kernel de 4K: acrescente `kernel=kernel8.img` na seção `[all]` de `/boot/firmware/config.txt`, reinicie e confirme `getconf PAGESIZE` = `4096` |
 | `required variable ... is missing` | Falta um valor no `.env` (`SECURO_TAG`, `SECURO_DATABASE_URL`, `CLOUDFLARED_*`) |
 | Backup falha no envio | `sudo rclone ls r2-securo:securo-backups` e `systemctl status securo-backup.service` |
-| Pi inacessível pela Cloudflare | Pela rede local: `ssh -L 3000:127.0.0.1:3000 USUARIO@IP_DO_PI` e abra `http://localhost:3000` no PC |
+| Pi inacessível pela Cloudflare | Pela rede local: `ssh -L 3000:127.0.0.1:3000 pi` e abra `http://localhost:3000` no PC |
