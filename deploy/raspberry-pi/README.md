@@ -479,12 +479,15 @@ cifrado.
 ### 6.1 Chave age (no PC, não no Pi)
 
 ```bash
+sudo apt install -y age                  # no Ubuntu/WSL; versões 1.x são compatíveis entre si
 age-keygen -o securo-backup-key.txt      # mostra "Public key: age1..."
 ```
 
-Guarde o **conteúdo** do arquivo no seu gerenciador de senhas (e uma segunda
-cópia offline) e apague o arquivo do PC. Só a chave **pública** (`age1...`) vai
-para `PI_BACKUP_AGE_RECIPIENT` no `.env` (7.1). Sem a chave privada não há
+Guarde o **conteúdo** do arquivo (a linha `AGE-SECRET-KEY-...` é a chave
+privada) no seu gerenciador de senhas, e uma segunda cópia offline. Depois
+apague o arquivo do PC com `shred -u securo-backup-key.txt`. Só a chave
+**pública** (`age1...`; para vê-la de novo, `age-keygen -y securo-backup-key.txt`)
+vai para `PI_BACKUP_AGE_RECIPIENT` no `.env` (7.1). Sem a chave privada não há
 restauração. Quando um passo deste guia usar `securo-backup-key.txt`, recrie o
 arquivo a partir do gerenciador de senhas e apague-o de novo ao terminar.
 
