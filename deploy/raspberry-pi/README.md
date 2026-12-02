@@ -92,7 +92,10 @@ imagens publicadas.
    - Deu certo quando o branch `deploy` aparece no GitHub com um commit em cima
      da release.
    - O `main` do fork se mantém igual ao do upstream pelo botão **Sync fork**
-     do GitHub.
+     do GitHub. **Use o Sync fork só no `main`.** No `deploy`, ele junta o
+     `main` do oficial, que anda à frente das releases, e o `deploy` deixa de
+     ser "release + deploy". O `deploy` só recebe releases, com
+     `git merge vX.Y.Z` (seção 8.1).
 
 3. Em forks, os workflows ficam desligados até você ativá-los. Em
    <https://github.com/ZornErick/securo/actions>, ative as Actions e desligue
@@ -678,8 +681,11 @@ No PC:
 git fetch upstream --tags
 git switch deploy
 git merge v0.25.0          # a release nova; deploy continua sendo release + pasta de deploy
-git push origin deploy && git push origin --tags
+git push origin deploy && git push origin --tags    # a tag também: o update.sh confere a versão por ela
 ```
+
+Não use o "Sync fork" do GitHub no `deploy`: ele traz o `main` do oficial, não
+a release.
 
 No Pi:
 
