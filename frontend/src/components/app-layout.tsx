@@ -20,7 +20,9 @@ import { ConnectionLost } from '@/components/connection-lost'
 import { EmailChangeDialog } from '@/components/email-change-dialog'
 import { auth as authApi } from '@/lib/api'
 import { resolveSupportedLang } from '@/lib/i18n'
+import { useChooseLanguage } from '@/hooks/use-choose-language'
 import { OnboardingTour } from '@/components/onboarding-tour'
+import { FirstAccessPreferences } from '@/components/first-access-preferences'
 import { accounts as accountsApi, transactions as transactionsApi } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -40,8 +42,11 @@ import { cn } from '@/lib/utils'
 import { APP_VERSION } from '@/lib/build-info'
 import { ShellLogo } from '@/components/shell-logo'
 import { UpdateAvailableBanner } from '@/components/update-available-banner'
+import { AccountClosingNotice } from '@/components/account-closing-notice'
+import { QuotaExcessBanner } from '@/components/quota-excess-banner'
 import { UpdateAvailableDialog } from '@/components/update-available-dialog'
 import { WorkspaceSwitcher } from '@/components/workspace-switcher'
+import { AccountSecurityItems } from '@/components/account-security-items'
 import { navItems, visibleNavItems, type NavItem } from '@/lib/nav-items'
 import {
   Menu,
@@ -50,13 +55,9 @@ import {
   Eye,
   EyeOff,
   Languages,
-  KeyRound,
   Check,
-  HardDriveDownload,
   Shield,
-  ShieldCheck,
-  Fingerprint,
-  History,
+  Gauge,
   Palette,
   AlertCircle,
 } from 'lucide-react'
@@ -65,6 +66,9 @@ import { usePrivacyMode } from '@/hooks/use-privacy-mode'
 import { ChangePasswordDialog } from '@/components/change-password-dialog'
 import { BackupDialog } from '@/components/backup-dialog'
 import { AccessLogDialog } from '@/components/access-log-dialog'
+import { WorkspaceSuspendedNotice } from '@/components/workspace-suspended-notice'
+import { UsageLimitsDialog } from '@/components/usage-limits-dialog'
+import { useMyQuotas } from '@/hooks/use-quota'
 import { TwoFactorSetup } from '@/components/two-factor-setup'
 import { PasskeyManagementDialog } from '@/components/passkey-management-dialog'
 import { CommandPalette } from '@/components/command-palette'
@@ -75,7 +79,7 @@ import { Bot, Flag, Plus, Puzzle, Search, Sparkles } from 'lucide-react'
 import { useAppTheme } from '@/hooks/use-app-theme'
 import { LibraryProvider } from '@/components/library-provider'
 import { useLibrary } from '@/contexts/library-context'
-import { AssistantContext } from '@/contexts/assistant-context'
+import { AssistantContext, useAssistant } from '@/contexts/assistant-context'
 import { useLocalAuthEnabled } from '@/hooks/use-local-auth'
 import { formatCurrency } from '@/lib/format'
 
@@ -102,6 +106,15 @@ function NavSkeleton() {
   )
 }
 
+/** Shown in the content area while a page's code loads. */
+function PageLoading() {
+  return (
+    <div className="flex items-center justify-center min-h-[50vh]">
+      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+    </div>
+  )
+}
+
 export function AppLayout() {
   const { t } = useTranslation()
   const { user, logout, updateUser } = useAuth()
@@ -122,6 +135,7 @@ export function AppLayout() {
   const [passkeysOpen, setPasskeysOpen] = useState(false)
   const [backupOpen, setBackupOpen] = useState(false)
   const [accessLogOpen, setAccessLogOpen] = useState(false)
+  const [usageLimitsOpen, setUsageLimitsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   // A message the assistant widget sent, waiting for the chat to pick it up.
@@ -183,6 +197,11 @@ export function AppLayout() {
     user &&
     !user.preferences?.onboarding_completed &&
     !localStorage.getItem('onboarding_completed')
+  // Before the tour, a first access confirms its language and theme. Kept on
+  // the screen too, so a failed save does not ask again.
+  const [firstAccessDone, setFirstAccessDone] = useState(false)
+  const showFirstAccess =
+    showTour && !firstAccessDone && !user.preferences?.first_access_confirmed
 
   const handleTourComplete = useCallback(async () => {
     localStorage.setItem('onboarding_completed', 'true')
@@ -205,9 +224,26 @@ export function AppLayout() {
         setChatMessage(message)
         setChatOpen(true)
       },
+      open: () => setChatOpen(true),
     }),
     [chatAvailable],
   )
+
+  // The agents pages send here, asking for the chat, on a managed instance
+  // (ADR 0064): its one assistant lives in the chat, not in a builder.
+  const navigateTo = useNavigate()
+  const openAssistantRequested =
+    Boolean((location.state as { openAssistant?: boolean } | null)?.openAssistant) && !workspaceLoading
+  // Opened once per request (keyed by the history entry), while rendering.
+  const [assistantRequestSeen, setAssistantRequestSeen] = useState<string | null>(null)
+  if (openAssistantRequested && assistantRequestSeen !== location.key) {
+    setAssistantRequestSeen(location.key)
+    if (chatAvailable) setChatOpen(true)
+  }
+  // Then the request leaves the history entry, so a reload doesn't repeat it.
+  useEffect(() => {
+    if (openAssistantRequested) navigateTo(location.pathname, { replace: true, state: null })
+  }, [openAssistantRequested, navigateTo, location.pathname])
 
   const userInitial = user?.email?.charAt(0).toUpperCase() ?? '?'
   const { data: accountsList } = useQuery({
@@ -316,6 +352,7 @@ export function AppLayout() {
             agentsEnabled={agentsEnabled}
             onBackup={() => setBackupOpen(true)}
             onAccessLog={() => setAccessLogOpen(true)}
+            onUsageLimits={() => setUsageLimitsOpen(true)}
             dark
             isAdmin={user?.is_superuser}
           />
@@ -613,6 +650,7 @@ export function AppLayout() {
           </div>
 
           <div className={cn(desktopSidebarCollapsed && 'lg:hidden')}>
+            <QuotaExcessBanner />
             <UpdateAvailableBanner onOpen={() => setUpdateDialogOpen(true)} />
           </div>
 
@@ -629,6 +667,7 @@ export function AppLayout() {
               localAuthEnabled={localAuthEnabled}
               onBackup={() => setBackupOpen(true)}
               onAccessLog={() => setAccessLogOpen(true)}
+              onUsageLimits={() => setUsageLimitsOpen(true)}
               onUpdateAvailable={() => setUpdateDialogOpen(true)}
               agentsEnabled={agentsEnabled}
               collapsed={desktopSidebarCollapsed}
@@ -679,12 +718,23 @@ export function AppLayout() {
             </div>
           </div>
           <div className="p-6 max-w-7xl mx-auto">
-            <Outlet />
+            <AccountClosingNotice />
+            <WorkspaceSuspendedNotice />
+            {/* A page whose code is still loading waits here, so the shell
+                mounts and starts its own requests instead of hiding behind
+                the app-wide fallback until the page arrives. */}
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>
 
-      {showTour && <OnboardingTour onComplete={handleTourComplete} />}
+      {showFirstAccess ? (
+        <FirstAccessPreferences onDone={() => setFirstAccessDone(true)} />
+      ) : (
+        showTour && <OnboardingTour onComplete={handleTourComplete} />
+      )}
       {localAuthEnabled && (
         <ChangePasswordDialog
           open={changePasswordOpen}
@@ -703,6 +753,7 @@ export function AppLayout() {
       />
       <BackupDialog open={backupOpen} onClose={() => setBackupOpen(false)} />
       <AccessLogDialog open={accessLogOpen} onClose={() => setAccessLogOpen(false)} />
+      <UsageLimitsDialog open={usageLimitsOpen} onClose={() => setUsageLimitsOpen(false)} />
       {/* A change of address an administrator asked for, waiting for this
           person's decision (#556). */}
       <EmailChangeDialog />
@@ -742,6 +793,7 @@ function UserMenu({
   localAuthEnabled,
   onBackup,
   onAccessLog,
+  onUsageLimits,
   dark,
   isAdmin,
   agentsEnabled,
@@ -754,6 +806,7 @@ function UserMenu({
   localAuthEnabled: boolean
   onBackup: () => void
   onAccessLog: () => void
+  onUsageLimits: () => void
   dark?: boolean
   isAdmin?: boolean
   agentsEnabled?: boolean
@@ -762,8 +815,12 @@ function UserMenu({
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
   const { openLibrary } = useLibrary()
-  const { pluginsEnabled } = useFeatureFlags()
+  const { pluginsEnabled, managedInstance } = useFeatureFlags()
+  const assistant = useAssistant()
   const currentLang = resolveSupportedLang(i18n.resolvedLanguage ?? i18n.language)
+  const chooseLanguage = useChooseLanguage()
+  const { data: quotas } = useMyQuotas()
+  const hasUsageLimits = (quotas?.counters.length ?? 0) > 0
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -794,55 +851,33 @@ function UserMenu({
             <DropdownMenuSeparator />
           </>
         )}
-        {localAuthEnabled && (
+        <AccountSecurityItems
+          managed={managedInstance}
+          localAuthEnabled={localAuthEnabled}
+          twoFactorEnabled={!!user?.is_2fa_enabled}
+          onChangePassword={onChangePassword}
+          onTwoFactor={onTwoFactor}
+          onPasskeys={onPasskeys}
+          onBackup={onBackup}
+          onAccessLog={onAccessLog}
+        />
+        {hasUsageLimits && (
           <DropdownMenuItem
-            onClick={onChangePassword}
+            onClick={onUsageLimits}
             className="flex items-center gap-2"
           >
-            <KeyRound size={14} />
-            {t('auth.changePassword')}
+            <Gauge size={14} />
+            {t('quota.menu')}
           </DropdownMenuItem>
         )}
-        {/* Enrolled factors outlive the switch to OIDC-only. Hiding these
-            entries would strand the user with a factor and no way to remove
-            it, since the product has no recovery codes. */}
-        {(localAuthEnabled || user?.is_2fa_enabled) && (
+        {agentsEnabled && (!managedInstance || assistant.available) && (
           <DropdownMenuItem
-            onClick={onTwoFactor}
-            className="flex items-center gap-2"
-          >
-            <ShieldCheck size={14} />
-            {t(localAuthEnabled ? 'auth.twoFactorTitle' : 'auth.disable2fa')}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onClick={onPasskeys}
-          className="flex items-center gap-2"
-        >
-          <Fingerprint size={14} />
-          {t('auth.passkeysTitle')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={onBackup}
-          className="flex items-center gap-2"
-        >
-          <HardDriveDownload size={14} />
-          {t('backup.button')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={onAccessLog}
-          className="flex items-center gap-2"
-        >
-          <History size={14} />
-          {t('accessLog.title')}
-        </DropdownMenuItem>
-        {agentsEnabled && (
-          <DropdownMenuItem
-            onClick={() => nav('/agents')}
+            // On a managed instance the entry is the workspace's assistant (ADR 0064).
+            onClick={() => (managedInstance ? assistant.open() : nav('/agents'))}
             className="flex items-center gap-2"
           >
             <Sparkles size={14} />
-            {t('nav.aiAgents')}
+            {managedInstance ? t('nav.assistant') : t('nav.aiAgents')}
           </DropdownMenuItem>
         )}
         {pluginsEnabled && (
@@ -875,7 +910,7 @@ function UserMenu({
                 {t('setup.language')}
               </DropdownMenuLabel>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('ru')}
+                onClick={() => void chooseLanguage('ru')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Русский</span>
@@ -884,7 +919,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('de')}
+                onClick={() => void chooseLanguage('de')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Deutsch</span>
@@ -893,7 +928,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('uk')}
+                onClick={() => void chooseLanguage('uk')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Українська</span>
@@ -902,7 +937,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('pt-BR')}
+                onClick={() => void chooseLanguage('pt-BR')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Português (BR)</span>
@@ -911,7 +946,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('pt-PT')}
+                onClick={() => void chooseLanguage('pt-PT')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Português (PT)</span>
@@ -920,7 +955,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('en')}
+                onClick={() => void chooseLanguage('en')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">English</span>
@@ -929,7 +964,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('es')}
+                onClick={() => void chooseLanguage('es')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Español</span>
@@ -938,7 +973,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('hi')}
+                onClick={() => void chooseLanguage('hi')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">हिन्दी</span>
@@ -947,7 +982,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('pl')}
+                onClick={() => void chooseLanguage('pl')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Polski</span>
@@ -956,7 +991,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('it')}
+                onClick={() => void chooseLanguage('it')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Italiano</span>
@@ -965,7 +1000,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('fr')}
+                onClick={() => void chooseLanguage('fr')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Français</span>
@@ -974,7 +1009,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('nl')}
+                onClick={() => void chooseLanguage('nl')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Nederlands</span>
@@ -983,7 +1018,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('cs')}
+                onClick={() => void chooseLanguage('cs')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Čeština</span>
@@ -992,7 +1027,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('sk')}
+                onClick={() => void chooseLanguage('sk')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Slovenčina</span>
@@ -1001,7 +1036,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('hu')}
+                onClick={() => void chooseLanguage('hu')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Magyar</span>
@@ -1010,7 +1045,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('el')}
+                onClick={() => void chooseLanguage('el')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">Ελληνικά</span>
@@ -1019,7 +1054,7 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('ja')}
+                onClick={() => void chooseLanguage('ja')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">日本語</span>
@@ -1028,11 +1063,20 @@ function UserMenu({
                 )}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => i18n.changeLanguage('he')}
+                onClick={() => void chooseLanguage('he')}
                 className="flex items-center gap-2"
               >
                 <span className="flex-1">עברית</span>
                 {currentLang === 'he' && (
+                  <Check size={13} className="text-primary" />
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => void chooseLanguage('zh-CN')}
+                className="flex items-center gap-2"
+              >
+                <span className="flex-1">简体中文</span>
+                {currentLang === 'zh-CN' && (
                   <Check size={13} className="text-primary" />
                 )}
               </DropdownMenuItem>
