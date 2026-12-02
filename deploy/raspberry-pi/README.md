@@ -32,6 +32,7 @@ aqui pode ter segredo. Onde aparecer `USUARIO` (seu usuário no Pi), `IP_DO_PI`,
 | `scripts/backup.sh` | Banco + anexos + `.env`, cifrados com age, guardados no Pi e enviados ao R2 |
 | `scripts/restore.sh` | Restaura um backup (inteiro, ou só anexos e `.env`) |
 | `scripts/update.sh` | Atualiza com backup antes e rollback automático |
+| `scripts/prune-images.sh` | Apaga do microSD as imagens de versões antigas (o `update.sh` já chama) |
 | `host/` | `daemon.json` do Docker, regras do UFW, SSH, journald, timer do backup |
 | `../../.github/workflows/pi-images.yml` | Imagens arm64 do seu fork no GHCR (fase 2) |
 | `EXPLICACAO.md` | O porquê de tudo |
@@ -708,11 +709,31 @@ O script:
    versão anterior.
 8. No fim, com ou sem rollback, apaga o dump sem criptografia. Ele só fica se o
    próprio rollback falhar, porque aí é a cópia mais recente do banco.
+9. Depois de uma atualização bem-sucedida, apaga as imagens de versões antigas
+   (`prune-images.sh`) e mantém a atual e a anterior, para um rollback manual
+   nos primeiros dias não precisar baixar nada.
 
 O Pi fica com `HEAD` destacado (detached) no commit implantado. É normal.
 
 Para atualizar o cloudflared, troque `CLOUDFLARED_VERSION` no `.env` e rode
-`sudo docker compose up -d cloudflared`.
+`sudo docker compose up -d cloudflared`. A imagem antiga sai na próxima limpeza.
+
+### Liberar espaço: imagens de versões antigas
+
+Cada versão do Securo ocupa ~1,4 GB no microSD. O `update.sh` já limpa depois
+de cada atualização, mas você pode rodar a limpeza quando quiser (por exemplo,
+depois da primeira subida, para apagar a 0.23.0 que o backup de teste baixou):
+
+```bash
+sudo /opt/securo/deploy/raspberry-pi/scripts/prune-images.sh --dry-run   # só mostra o que sairia
+sudo /opt/securo/deploy/raspberry-pi/scripts/prune-images.sh             # apaga
+sudo docker system df                                                    # espaço usado pelas imagens
+```
+
+Ele apaga só imagens do Securo (oficiais e do fork) e do cloudflared que não
+sejam a versão atual (`SECURO_TAG`, `CLOUDFLARED_VERSION`) nem uma passada com
+`--keep TAG`. Imagens em uso por um container nunca saem; Redis e `pgtools`
+ficam. Uma versão apagada que voltar a ser necessária é baixada de novo do GHCR.
 
 ### Antes de qualquer restauração: a chave e o backup no Pi
 

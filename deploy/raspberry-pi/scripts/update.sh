@@ -60,7 +60,7 @@ main() {
   [ -z "$(g status --porcelain --untracked-files=no)" ] \
     || die "há arquivos versionados alterados no Pi (git status). Faça as mudanças no repositório e dê push."
   free_gb="$(df --output=avail -BG / | tail -n 1 | tr -dc '0-9')"
-  [ "${free_gb:-0}" -ge 3 ] || die "menos de 3 GB livres em /; limpe imagens antigas: sudo docker image prune -a"
+  [ "${free_gb:-0}" -ge 3 ] || die "menos de 3 GB livres em /; apague imagens de versões antigas: sudo $SCRIPT_DIR/prune-images.sh"
   docker compose config -q || die "o compose atual não valida; corrija o .env antes"
 
   log "Buscando o repositório"
@@ -150,7 +150,10 @@ main() {
     # O dump e a cópia do .env só serviam ao rollback: não ficam no cartão sem
     # criptografia. Para voltar atrás depois, use o backup cifrado pre-update.
     rm -f "$dump" "$backup_dir/pre-update/env-$stamp"
-    docker image prune -f >/dev/null 2>&1 || true
+    # Imagens de versões antigas saem do microSD; a anterior fica, para o
+    # rollback manual dos primeiros dias não precisar baixar nada.
+    log "Apagando imagens de versões antigas (a anterior, $prev_tag, fica)"
+    "$SCRIPT_DIR/prune-images.sh" --keep "$prev_tag" || warn "a limpeza de imagens falhou; rode depois: sudo $SCRIPT_DIR/prune-images.sh"
     return 0
   fi
 

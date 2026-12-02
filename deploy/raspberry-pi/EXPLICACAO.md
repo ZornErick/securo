@@ -1005,6 +1005,7 @@ verificações ▶ git fetch ▶ calcula a tag ▶ confere tag × release
  4. troca SECURO_TAG + sobe + espera saudável
  5. se falhar: volta código e tag, restaura o banco, sobe a anterior
  6. apaga o pg_dump (a não ser que o rollback falhe)
+ 7. se deu certo: apaga imagens de versões antigas, mantendo a anterior
 ```
 
 | Onde falha | Estado final |
@@ -1020,6 +1021,19 @@ verificações ▶ git fetch ▶ calcula a tag ▶ confere tag × release
 O `git checkout` troca o próprio script enquanto ele roda; por isso o script
 inteiro fica numa função chamada na última linha (`main "$@"; exit $?`), que o
 bash lê inteira antes de executar.
+
+### 5.6.1 [scripts/prune-images.sh](scripts/prune-images.sh)
+Cada versão do Securo ocupa ~1,4 GB no microSD, e o Docker guarda todas as que
+baixou. O script apaga as imagens do Securo (oficiais e do fork) e do
+cloudflared que não sejam a versão atual nem uma passada com `--keep`. O
+`update.sh` o chama no fim de cada atualização bem-sucedida, com
+`--keep <versão anterior>`: a anterior fica para um rollback manual dos
+primeiros dias, e as mais velhas saem. O `--dry-run` só mostra o que sairia.
+
+Por segurança, ele não usa `docker image prune -a`, que apagaria qualquer
+imagem sem container, inclusive a do `pgtools`, que só roda durante os backups.
+Ele apaga uma a uma, sem forçar: o Docker recusa apagar uma imagem em uso por
+um container, e o script a mantém.
 
 ### 5.7 [host/](host/): arquivos do sistema
 | Arquivo | Vai para | Função |
@@ -1232,6 +1246,7 @@ vazamento de dados, não de dinheiro movimentado.
 | `update.sh` `0.22.0` → `0.23.0` com backend quebrado | 4 migrations aplicadas e desfeitas: as tabelas novas somem, banco na revisão anterior, dados preservados, nenhum dump sem criptografia sobra |
 | `update.sh` `0.22.0` → `0.23.0` normal | Ok, dados preservados, nenhum dump sem criptografia sobra |
 | `update.sh` com `--tag` diferente da release do `deploy` | Avisa e, com `--yes`, para antes de qualquer backup ou checkout |
+| `prune-images.sh` com imagens falsas do Securo e do cloudflared | Apaga as versões antigas, mantém a atual e as de `--keep`, funciona no modo fork, e mantém uma imagem em uso por um container |
 | `update.sh` com tag inexistente, alvo sem deploy, arquivo alterado, sem `--tag`, modo fork | Param antes de mexer no app |
 | IP real com cloudflared simulado e IP forjado | IP certo; o forjado é ignorado |
 | SSH e UFW no Debian trixie | Configuração vence o `50-cloud-init.conf`; comandos válidos |
