@@ -75,7 +75,7 @@ imagens publicadas.
    git fetch upstream --tags
 
    # O deploy nasce da release, com a pasta de deploy dentro
-   git switch -c deploy v0.23.0                     # a release mais recente hoje
+   git switch -c deploy v0.24.0                     # a release mais recente (troque pela atual)
    git add deploy/raspberry-pi .github/workflows/pi-images.yml
    git commit -m "chore(deploy): Raspberry Pi"
 
@@ -85,12 +85,12 @@ imagens publicadas.
    ```
 
    - Os arquivos de deploy não se perdem no `git switch`: eles não existem na
-     `v0.23.0`, então continuam na pasta e entram no commit.
+     release, então continuam na pasta e entram no commit.
    - O push pede login: por HTTPS, use um token pessoal do GitHub como senha.
      Com chave SSH cadastrada no GitHub, use
      `git@github.com:ZornErick/securo.git` no lugar da URL.
    - Deu certo quando o branch `deploy` aparece no GitHub com um commit em cima
-     da `v0.23.0`.
+     da release.
    - O `main` do fork se mantém igual ao do upstream pelo botão **Sync fork**
      do GitHub.
 
@@ -163,7 +163,7 @@ O fork é público: o clone não precisa de chave nem de senha.
 ```bash
 sudo install -d -o "$USER" -g "$USER" /opt/securo
 git clone -b deploy https://github.com/ZornErick/securo.git /opt/securo
-cd /opt/securo && git describe --tags     # v0.23.0-1-g...: a release + o commit de deploy
+cd /opt/securo && git describe --tags --match 'v[0-9]*'   # ex.: v0.24.0-8-g...: a release + os commits do deploy
 ```
 
 Os scripts acham a pasta sozinhos; só o serviço do backup
@@ -568,7 +568,7 @@ nano .env
 
 Preencha `SECURO_DATABASE_URL`, `FRONTEND_URL`, `CLOUDFLARED_TUNNEL_TOKEN`,
 `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e `PI_BACKUP_AGE_RECIPIENT`.
-Confira `SECURO_TAG` contra `git describe --tags` (`v0.23.0-...` → `0.23.0`) e
+Confira `SECURO_TAG` contra `git describe --tags --match 'v[0-9]*'` (`v0.24.0-...` → `0.24.0`) e
 se há cloudflared mais novo que `CLOUDFLARED_VERSION`. Depois:
 
 ```bash
@@ -677,14 +677,14 @@ No PC:
 ```bash
 git fetch upstream --tags
 git switch deploy
-git merge v0.24.0          # deploy continua sendo: release + pasta de deploy
+git merge v0.25.0          # a release nova; deploy continua sendo release + pasta de deploy
 git push origin deploy && git push origin --tags
 ```
 
 No Pi:
 
 ```bash
-sudo /opt/securo/deploy/raspberry-pi/scripts/update.sh --tag 0.24.0
+sudo /opt/securo/deploy/raspberry-pi/scripts/update.sh --tag 0.25.0
 ```
 
 O script:

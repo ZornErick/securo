@@ -2,9 +2,9 @@
 # Atualiza o Securo no Pi com backup antes e rollback automático.
 #
 # Uso:
-#   sudo update.sh --tag 0.24.0            imagens oficiais (fase 1): o checkout
+#   sudo update.sh --tag 0.25.0            imagens oficiais (fase 1): o checkout
 #                                          vai para SECURO_DEPLOY_REF (origin/deploy),
-#                                          que você deixou na release v0.24.0 + deploy/
+#                                          que você deixou na release v0.25.0 + deploy/
 #   sudo update.sh                         imagens do fork (fase 2, com
 #                                          SECURO_TAG_FROM_COMMIT=true): origin/deploy
 #                                          e a tag sha-<commit> que o workflow publicou
@@ -70,7 +70,7 @@ main() {
     if [ "$from_commit" = "true" ]; then
       tag="sha-$target_commit"
     else
-      die "imagens oficiais: passe --tag com a versão da release (ex.: --tag 0.24.0)"
+      die "imagens oficiais: passe --tag com a versão da release (ex.: --tag 0.25.0)"
     fi
   fi
   # Fase 1: a tag das imagens oficiais tem de ser a release que está no alvo,

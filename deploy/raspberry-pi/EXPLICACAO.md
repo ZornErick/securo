@@ -679,7 +679,7 @@ Esquecer um `-f` derrubaria o cloudflared ou trocaria as versões.
 **Por quê:**
 - **reprodutível:** reiniciar sobe exatamente o mesmo código;
 - **reversível:** o rollback sabe para onde voltar;
-- **combina com o compose:** a imagem `0.23.0` vai com o compose da `0.23.0`.
+- **combina com o compose:** a imagem `0.24.0` vai com o compose da `0.24.0`.
 
 Sem `SECURO_TAG`, o Compose se recusa a rodar.
 
@@ -697,7 +697,7 @@ Então:
 - atualizar é `git merge vX.Y.Z` no `deploy`.
 
 ```
-upstream: ... ─ v0.23.0 ─●─●─ ... ─●  main
+upstream: ... ─ v0.24.0 ─●─●─ ... ─●  main
                    │
 deploy:            └─ "deploy/raspberry-pi" ─ (Telegram, webhook)
                             ↑ o Pi roda isto
@@ -1063,7 +1063,7 @@ comandos estão no README, na seção indicada entre parênteses.
 
 ### Fase B: o fork (no seu PC)
 9. **Fork e branch `deploy` = release + deploy** (0). Deu certo quando o GitHub
-   mostra o commit de deploy logo em cima da `v0.23.0`.
+   mostra o commit de deploy logo em cima da release.
 10. **Ativar as Actions e desligar os workflows do upstream** (0).
 
 ### Fase C: o Pi
