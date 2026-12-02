@@ -577,6 +577,9 @@ se há cloudflared mais novo que `CLOUDFLARED_VERSION`. Depois:
 
 ```bash
 grep -nE '^[^#].*(PREENCHER|GERAR_NO_PI|example\.com)' .env   # não pode sobrar nada
+grep -qE '^SECURO_DATABASE_URL=postgresql\+asyncpg://[^?]+\?ssl=require$' .env \
+  && echo "URL do banco ok" \
+  || echo "URL do banco fora do formato: postgresql+asyncpg://...?ssl=require (sem sslmode, sem channel_binding)"
 sudo docker compose config -q && echo "compose ok"
 sudo docker compose config --services       # sem "db": o banco é o Neon
 sudo docker compose config | grep -E 'TRUSTED_PROXY_|REGISTRATION_ENABLED|BANK_SYNC|REQUIRE_SECRET_KEY|FRONTEND_URL|image:'
@@ -859,7 +862,7 @@ EXPLICACAO.md). As variáveis novas (token do bot) precisam ser repassadas no
 | Sintoma | Causa provável e o que fazer |
 |---|---|
 | Erro 1033/502 da Cloudflare | Túnel ou app parado: `sudo docker compose ps -a` e `sudo docker compose logs --tail 50 cloudflared frontend backend` |
-| `migrate` sai com erro | `sudo docker compose logs migrate`. Quase sempre a `SECURO_DATABASE_URL` (seção 4, passo 5) |
+| `migrate` sai com erro | `sudo docker compose logs migrate`. Quase sempre a `SECURO_DATABASE_URL` (seção 4, passo 5). O erro mais comum: terminar em `?sslmode=require` (a forma que o Neon mostra) em vez de `?ssl=require`. O backup funciona com qualquer uma das duas; o app só com `ssl=` |
 | Primeira tela lenta depois de um tempo parado | O Neon estava dormindo; acorda em 1 ou 2 segundos. Normal |
 | App todo com erro de banco no fim do mês | Acabaram as horas do Neon. Veja Usage no painel. Abas do app abertas e visíveis o dia todo consomem, e, no futuro, um canal de notificação com a entrega a cada minuto (seção 9.3) |
 | `pg_dump: server version mismatch` no backup | O Postgres do Neon é mais novo que `PI_PG_CLIENT_IMAGE`; use a mesma versão principal (ex.: `postgres:18-alpine`) |
